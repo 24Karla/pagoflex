@@ -270,7 +270,6 @@ class UsuarioDbHelper(context: Context) :
     override fun onOpen(db: SQLiteDatabase) {
         super.onOpen(db)
         if (!db.isReadOnly) {
-            asegurarCuentasDemo(db)
             try {
                 db.execSQL("PRAGMA foreign_keys = OFF;")
                 db.execSQL("DELETE FROM compromisos")
@@ -282,34 +281,6 @@ class UsuarioDbHelper(context: Context) :
                 db.execSQL("DELETE FROM auditoria")
                 db.execSQL("PRAGMA foreign_keys = ON;")
             } catch (e: Exception) {}
-        }
-    }
-
-    private fun asegurarCuentasDemo(db: SQLiteDatabase) {
-        db.delete(TABLA_USUARIOS, "$USU_CUENTA = ? OR $USU_CUENTA = ? OR $USU_CUENTA = ?", arrayOf("agente@pagoflex.cl", "ejecutivo@pagoflex.cl", "usuario@pagoflex.cl"))
-
-        val cuentasDemo = listOf(
-            Triple("Agente Demo", "agente@agente.cl", Rol.ID_AGENTE),
-            Triple("Ejecutivo Demo", "ejecutivo@ejecutivo.cl", Rol.ID_EJECUTIVO),
-            Triple("Usuario Final", "usuario@usuario.cl", Rol.ID_USUARIO)
-        )
-        for ((nombre, correo, rolId) in cuentasDemo) {
-            val cursor = db.rawQuery("SELECT $USU_ID FROM $TABLA_USUARIOS WHERE $USU_CUENTA = ?", arrayOf(correo))
-            val existe = cursor.moveToFirst()
-            cursor.close()
-            if (!existe) {
-                val (hash, salt) = protegerContrasena("Password123*")
-                val values = ContentValues().apply {
-                    put(USU_NOMBRE, nombre)
-                    put(USU_CUENTA, correo)
-                    put(USU_CIUDAD, "Santiago")
-                    put(USU_RUT, "12345678-9")
-                    put(USU_CONTRASENA, hash)
-                    put(USU_SALT, salt)
-                    put(USU_ROL, rolId)
-                }
-                db.insert(TABLA_USUARIOS, null, values)
-            }
         }
     }
 
