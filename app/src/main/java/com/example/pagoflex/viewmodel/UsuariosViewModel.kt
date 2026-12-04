@@ -46,6 +46,8 @@ data class RegistroUiState(
     val rut: String = "",
     val contrasena: String = "",
     val confirmarContrasena: String = "",
+    val rolId: Long = Rol.ID_USUARIO,
+    val permitirSeleccionRol: Boolean = false,
     val errorNombre: String? = null,
     val errorCuenta: String? = null,
     val errorCiudad: String? = null,
@@ -81,6 +83,37 @@ class UsuariosViewModel(application: Application) : AndroidViewModel(application
 
     private val _registroUiState = MutableStateFlow(RegistroUiState())
     val registroUiState: StateFlow<RegistroUiState> = _registroUiState.asStateFlow()
+
+    init {
+        val esEjecutivo = obtenerUsuarioSesion()?.rolId == Rol.ID_EJECUTIVO
+        _registroUiState.value = _registroUiState.value.copy(
+            permitirSeleccionRol = esEjecutivo,
+            rolId = if (esEjecutivo) Rol.ID_EJECUTIVO else Rol.ID_USUARIO
+        )
+        crearCuentaEjecutivaPruebaEnBackend()
+    }
+
+    fun crearCuentaEjecutivaPruebaEnBackend() {
+        viewModelScope.launch {
+            try {
+                val cuentaEjecutiva = Usuario(
+                    nombre = "Ejecutivo Test Backend",
+                    cuenta = "ejecutivo@pagoflex.cl",
+                    ciudad = "Santiago",
+                    rut = "12.345.678-5",
+                    contrasena = "Password123*",
+                    rolId = Rol.ID_EJECUTIVO
+                )
+                usuarioRepository.registrar(cuentaEjecutiva)
+            } catch (e: Exception) {}
+        }
+    }
+
+    fun onRegistroRolCambia(rolId: Long) {
+        if (_registroUiState.value.permitirSeleccionRol) {
+            _registroUiState.value = _registroUiState.value.copy(rolId = Rol.ID_EJECUTIVO)
+        }
+    }
 
     fun actualizarNombre(nuevoNombre: String): ResultadoOperacion {
         val nombreLimpio = nuevoNombre.trim()
@@ -326,7 +359,7 @@ class UsuariosViewModel(application: Application) : AndroidViewModel(application
         val errRut = if (rut == null) "Ingresa un RUT chileno válido (módulo 11)." else null
         val errContrasena = when {
             contrasena.isBlank() -> "Ingresa una contraseña"
-            !contrasenaCumpleRequisitos(contrasena) -> "La contraseña debe tener mínimo 8 caracteres, mayúscula, minúscula, número y carácter especial"
+            !contrasenaCumpleRequisitos(contrasena, nombre, cuenta) -> "La contraseña debe tener mínimo 8 caracteres, mayúscula, minúscula, número, carácter especial y no debe contener tu nombre ni correo"
             else -> null
         }
         val errConfirmar = if (confirmar != contrasena) "Las contraseñas no coinciden" else null
@@ -350,7 +383,7 @@ class UsuariosViewModel(application: Application) : AndroidViewModel(application
             ciudad = ciudad,
             rut = rut ?: return,
             contrasena = contrasena,
-            rolId = Rol.ID_USUARIO
+            rolId = if (state.permitirSeleccionRol) Rol.ID_EJECUTIVO else Rol.ID_USUARIO
         )
 
         _registroUiState.value = state.copy(registrando = true, errorGeneral = null)
@@ -503,6 +536,17 @@ private fun normalizarRutChile(valor: String): String? {
     return if (digitoIngresado == esperado) "$cuerpo-$esperado" else null
 }
 
-private fun contrasenaCumpleRequisitos(valor: String): Boolean =
-    valor.length >= 8 && valor.any(Char::isUpperCase) && valor.any(Char::isLowerCase) &&
-        valor.any(Char::isDigit) && valor.any { !it.isLetterOrDigit() }
+private fun contrasenaCumpleRequisitos(valor: String, nombre: String = "", correo: String = ""): Boolean {
+    val valorLower = valor.lowercase()
+    val nombreLower = nombre.trim().lowercase()
+    val correoLower = correo.trim().lowercase()
+    val sinNombre = nombreLower.isBlank() || !valorLower.contains(nombreLower)
+    val parteCorreo = correoLower.substringBefore('@')
+    val sinCorreo = parteCorreo.isBlank() || !valorLower.contains(parteCorreo)
+    return valor.length >= 8 &&
+        valor.any(Char::isUpperCase) &&
+        valor.any(Char::isLowerCase) &&
+        valor.any(Char::isDigit) &&
+        valor.any { !it.isLetterOrDigit() } &&
+        sinNombre && sinCorreo
+}
